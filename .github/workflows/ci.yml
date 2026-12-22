@@ -73,6 +73,18 @@ jobs:
 
           echo "Docker images published successfully"
 
+       - name: Save Docker image
+        run: |
+          docker save "$IMAGE_NAME:$GITHUB_SHA" -o wisecow.tar
+
+      - name: Upload Docker image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wisecow-image
+          path: wisecow.tar
+          retention-days: 1
+          if-no-files-found: error
+
   # Continuous Deployment
   deploy:
     name: Deploy to Kubernetes
@@ -105,39 +117,17 @@ jobs:
           kubectl --context kind-accuknox get nodes
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      - name: Pull Docker image from GHCR
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $image = "$($env:IMAGE_NAME):$($env:GITHUB_SHA)"
-          $config = Join-Path $env:RUNNER_TEMP "docker-$env:GITHUB_RUN_ID"
-
-          $endpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
-          New-Item -ItemType Directory -Path $config -Force | Out-Null
-
-          try {
-            $env:GH_TOKEN | docker --config $config login ghcr.io `
-              -u $env:GITHUB_ACTOR --password-stdin
-
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-
-            docker --config $config --host $endpoint pull $image
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-
-            Write-Host "Docker image pulled successfully"
-          }
-          finally {
-            docker --config $config logout ghcr.io
-            Remove-Item -LiteralPath $config -Recurse -Force
-          }
+      - name: Download Docker image artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: wisecow-image
+          path: ${{ runner.temp }}/wisecow-image
 
       - name: Load Docker image into Kind
         run: |
-          $image = "$($env:IMAGE_NAME):$($env:GITHUB_SHA)"
+          $archive = Join-Path $env:RUNNER_TEMP "wisecow-image\wisecow.tar"
 
-          kind load docker-image $image --name accuknox
+          kind load image-archive $archive --name accuknox
 
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
