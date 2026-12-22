@@ -73,7 +73,7 @@ jobs:
 
           echo "Docker images published successfully"
 
-       - name: Save Docker image
+      - name: Save Docker image
         run: |
           docker save "$IMAGE_NAME:$GITHUB_SHA" -o wisecow.tar
 
