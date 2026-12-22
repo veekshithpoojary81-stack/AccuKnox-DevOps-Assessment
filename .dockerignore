@@ -1,0 +1,11 @@
+.git
+.github
+.gitignore
+.vscode
+README.md
+LICENSE
+k8s/
+scripts/
+*.log
+.env
+.env.*
