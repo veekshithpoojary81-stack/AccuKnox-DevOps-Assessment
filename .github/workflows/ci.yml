@@ -1,0 +1,66 @@
+name: Wisecow CI Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE_NAME: ghcr.io/veekshithpoojary81-stack/wisecow
+
+jobs:
+  build-test-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate Bash syntax
+        run: bash -n wisecow.sh
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t "$IMAGE_NAME:$GITHUB_SHA" \
+            -t "$IMAGE_NAME:latest" .
+
+      - name: Test Wisecow application
+        run: |
+          docker run -d --name wisecow-test \
+            -p 127.0.0.1:4499:4499 \
+            "$IMAGE_NAME:$GITHUB_SHA"
+
+          curl --fail --silent --show-error \
+            --retry 5 --retry-connrefused \
+            --max-time 10 \
+            http://127.0.0.1:4499 > response.html
+
+          grep -q '<pre>' response.html
+          grep -q '</pre>' response.html
+
+          echo "Application test passed"
+
+      - name: Cleanup test container
+        if: always()
+        run: |
+          docker logs wisecow-test || true
+          docker rm -f wisecow-test || true
+
+      - name: Login to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io \
+            -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Push Docker images
+        run: |
+          docker push "$IMAGE_NAME:$GITHUB_SHA"
+          docker push "$IMAGE_NAME:latest"
