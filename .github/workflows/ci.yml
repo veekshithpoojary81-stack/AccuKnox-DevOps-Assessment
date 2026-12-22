@@ -1,4 +1,4 @@
-name: Wisecow CI Pipeline
+name: Wisecow CI/CD Pipeline
 
 on:
   push:
@@ -8,15 +8,21 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   IMAGE_NAME: ghcr.io/veekshithpoojary81-stack/wisecow
 
 jobs:
+
+  # Continuous Integration
   build-test-push:
+    name: Build, Test and Push Docker Image
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout repository
@@ -64,3 +70,124 @@ jobs:
         run: |
           docker push "$IMAGE_NAME:$GITHUB_SHA"
           docker push "$IMAGE_NAME:latest"
+
+          echo "Docker images published successfully"
+
+  # Continuous Deployment
+  deploy:
+    name: Deploy to Kubernetes
+    needs: build-test-push
+    if: github.ref == 'refs/heads/main' && github.event.repository.private
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      packages: read
+
+    concurrency:
+      group: wisecow-deployment
+      cancel-in-progress: false
+
+    defaults:
+      run:
+        shell: powershell
+
+    steps:
+      - name: Verify Docker and Kubernetes
+        run: |
+          docker version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          kind get clusters
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          kubectl --context kind-accuknox get nodes
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Pull Docker image from GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $image = "$($env:IMAGE_NAME):$($env:GITHUB_SHA)"
+          $config = Join-Path $env:RUNNER_TEMP "docker-$env:GITHUB_RUN_ID"
+
+          $endpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          New-Item -ItemType Directory -Path $config -Force | Out-Null
+
+          try {
+            $env:GH_TOKEN | docker --config $config login ghcr.io `
+              -u $env:GITHUB_ACTOR --password-stdin
+
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+
+            docker --config $config --host $endpoint pull $image
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+
+            Write-Host "Docker image pulled successfully"
+          }
+          finally {
+            docker --config $config logout ghcr.io
+            Remove-Item -LiteralPath $config -Recurse -Force
+          }
+
+      - name: Load Docker image into Kind
+        run: |
+          $image = "$($env:IMAGE_NAME):$($env:GITHUB_SHA)"
+
+          kind load docker-image $image --name accuknox
+
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          Write-Host "Image loaded into Kind successfully"
+
+      - name: Update Kubernetes deployment
+        run: |
+          $image = "$($env:IMAGE_NAME):$($env:GITHUB_SHA)"
+
+          kubectl --context kind-accuknox set image `
+            deployment/wisecow-deployment wisecow=$image
+
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          Write-Host "Deployment updated successfully"
+
+      - name: Verify rolling update
+        run: |
+          kubectl --context kind-accuknox rollout status `
+            deployment/wisecow-deployment --timeout=180s
+
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          Write-Host "Rolling update completed successfully"
+
+      - name: Verify deployed image
+        run: |
+          $expected = "$($env:IMAGE_NAME):$($env:GITHUB_SHA)"
+
+          $actual = kubectl --context kind-accuknox get deployment `
+            wisecow-deployment `
+            -o jsonpath='{.spec.template.spec.containers[0].image}'
+
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          if ($actual -ne $expected) {
+            throw "Deployed image does not match the expected image"
+          }
+
+          Write-Host "Correct image deployed successfully"
+
+      - name: Display Kubernetes resources
+        run: |
+          kubectl --context kind-accuknox get deployments -o wide
+          kubectl --context kind-accuknox get pods -o wide
+          kubectl --context kind-accuknox get services
+
+      - name: Deployment failure diagnostics
+        if: failure()
+        run: |
+          kubectl --context kind-accuknox get pods -o wide
+          kubectl --context kind-accuknox describe deployment wisecow-deployment
+          kubectl --context kind-accuknox logs -l app=wisecow --tail=30
