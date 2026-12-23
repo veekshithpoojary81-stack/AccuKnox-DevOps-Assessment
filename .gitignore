@@ -1,0 +1,34 @@
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+
+# Generated monitoring logs and reports
+scripts/logs/*
+!scripts/logs/access.log
+
+# TLS certificates and private keys
+*.key
+*.crt
+*.pem
+*.pfx
+certs/
+
+# Environment variables
+.env
+.env.*
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Temporary Docker archives
+*.tar
