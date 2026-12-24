@@ -840,7 +840,7 @@ Thresholds can be overridden through environment variables.
 The following command temporarily lowers the thresholds to demonstrate warning generation:
 
 ```powershell
-docker run --rm -e CPU_THRESHOLD=0 -e MEMORY_THRESHOLD=0 -e DISK_THRESHOLD=0 -v "${PWD}/scripts:/app" -w /app python:3.13-slim sh -c "pip install -q -r requirements.txt && python system_health.py"
+docker run --rm -e CPU_THRESHOLD=0 -e MEMORY_THRESHOLD=0 -e DISK_THRESHOLD=0 -e PROCESS_THRESHOLD=1 -v "${PWD}/scripts:/app" -w /app python:3.13-slim sh -c "pip install -q -r requirements.txt && python system_health.py"
 ```
 
 ![System Health Alerts](docs/screenshots/health-alerts.png)
