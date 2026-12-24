@@ -803,6 +803,7 @@ flowchart TD
 | CPU_THRESHOLD | 80% |
 | MEMORY_THRESHOLD | 80% |
 | DISK_THRESHOLD | 85% |
+| PROCESS_THRESHOLD | 200 processes |
 
 ### Install Dependencies
 
@@ -851,6 +852,7 @@ docker run --rm -e CPU_THRESHOLD=0 -e MEMORY_THRESHOLD=0 -e DISK_THRESHOLD=0 -v 
 | CPU | 0% | Warning generated |
 | Memory | 0% | Warning generated |
 | Disk | 0% | Warning generated |
+| Process count | 1 | Warning generated |
 
 ### Log Location
 

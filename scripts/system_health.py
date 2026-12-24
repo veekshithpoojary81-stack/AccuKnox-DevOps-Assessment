@@ -10,6 +10,7 @@ import psutil
 CPU_THRESHOLD = float(os.getenv("CPU_THRESHOLD", "80"))
 MEMORY_THRESHOLD = float(os.getenv("MEMORY_THRESHOLD", "80"))
 DISK_THRESHOLD = float(os.getenv("DISK_THRESHOLD", "85"))
+PROCESS_THRESHOLD = int(os.getenv("PROCESS_THRESHOLD", "200"))
 
 
 # Configure logging
@@ -76,7 +77,16 @@ def check_processes():
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
 
-    logging.info("Total processes detected: %d", len(psutil.pids()))
+        process_count = len(psutil.pids())
+
+    logging.info("Total processes detected: %d", process_count)
+
+    if process_count > PROCESS_THRESHOLD:
+        logging.warning(
+            "ALERT: Process count is %d (Threshold: %d)",
+            process_count,
+            PROCESS_THRESHOLD
+        )
 
     top_processes = sorted(
         processes,
