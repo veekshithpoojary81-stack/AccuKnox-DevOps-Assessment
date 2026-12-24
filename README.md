@@ -1050,6 +1050,27 @@ The following controls were implemented throughout the project.
 
 ### CI/CD Security
 
+### Deployment Security and Public Repository Access
+
+The automated Kubernetes deployment was implemented and successfully
+tested using a self-hosted Windows runner connected to a local Kind cluster.
+
+After successful deployment verification, the self-hosted runner was
+removed before making the repository public for assessment review.
+
+The deployment job includes the following security condition:
+
+```yaml
+if: github.ref == 'refs/heads/main' && github.event.repository.private
+```
+
+This prevents the deployment job from executing in a public repository.
+
+- Continuous Integration (CI) remains enabled.
+- Continuous Deployment (CD) is retained for private repository environments
+  with a configured self-hosted runner.
+- Successful deployment evidence is available in the screenshots section.
+
 - GitHub-provided authentication token.
 - Job-level permissions.
 - Commit-specific image tags.
